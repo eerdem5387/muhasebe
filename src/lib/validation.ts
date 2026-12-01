@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toMoneyCanonical } from "@/lib/money";
-import { findIncomeItem, OPEN_ITEM_CHANNELS } from "@/lib/income-items";
+import { findIncomeItem, openChannelsFor } from "@/lib/income-items";
 
 const opt = z
   .union([z.string(), z.null(), z.undefined()])
@@ -316,7 +316,7 @@ export const cashbookIncomeSchema = z
     if (
       item &&
       item.channel == null &&
-      !OPEN_ITEM_CHANNELS.some((c) => c.value === data.channel)
+      !openChannelsFor(item).some((c) => c.value === data.channel)
     ) {
       ctx.addIssue({ code: "custom", path: ["channel"], message: "Ödeme kanalı seçin." });
     }

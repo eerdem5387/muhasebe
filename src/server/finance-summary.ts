@@ -2,6 +2,7 @@ import "server-only"
 import { prisma, getTenantDb } from "@/lib/prisma"
 import { CASHBOOK_CHANNEL_TR, cashbookTitle as cashbookEntryTitle } from "@/lib/cashbook"
 import { CHANNEL_TR, toYearMonth } from "@/lib/format"
+import { findIncomeItem, REPORTED_OTHER_ITEMS } from "@/lib/income-items"
 import { scheduleStatus } from "@/server/income-schedule"
 
 const CASH_INCOME_LABEL: Record<string, string> = {
@@ -240,6 +241,7 @@ export async function exportFinanceSummary(
             OR: [
               { incomeCategory: { in: ["TRIP", "FOOD"] } },
               { incomeCategory: "OTHER", incomeItem: null },
+              { incomeItem: { in: REPORTED_OTHER_ITEMS } },
             ],
           },
           select: {
@@ -248,6 +250,7 @@ export async function exportFinanceSummary(
             occurredAt: true,
             channel: true,
             incomeCategory: true,
+            incomeItem: true,
             payerFirstName: true,
             payerLastName: true,
             notes: true,
@@ -362,7 +365,7 @@ export async function exportFinanceSummary(
     })
   }
   for (const row of otherCashIncome) {
-    const category = CASH_INCOME_LABEL[row.incomeCategory ?? ""] ?? "Diğer gelir"
+    const category = findIncomeItem(row.incomeItem)?.reportLabel ?? CASH_INCOME_LABEL[row.incomeCategory ?? ""] ?? "Diğer gelir"
     const payer = [row.payerFirstName, row.payerLastName].filter(Boolean).join(" ").trim()
     incomeDetails.push({
       id: `cash:${row.id}`,

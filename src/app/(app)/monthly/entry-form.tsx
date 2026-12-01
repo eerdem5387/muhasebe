@@ -9,7 +9,7 @@ import {
   updateCashbookExpenseAction,
 } from "@/app/actions/cashbook";
 import { CASHBOOK_CHANNEL_TR } from "@/lib/cashbook";
-import { findIncomeItem, INCOME_ITEMS, OPEN_ITEM_CHANNELS } from "@/lib/income-items";
+import { findIncomeItem, INCOME_ITEMS, openChannelsFor } from "@/lib/income-items";
 import { todayISO } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import type { MonthlyLedgerRow } from "@/server/monthly-ledger";
@@ -242,7 +242,10 @@ export function CashbookIncomeForm({
           name="incomeItem"
           options={INCOME_ITEMS.map((i) => ({ value: i.label, label: i.label }))}
           value={itemLabel}
-          onChange={setItemLabel}
+          onChange={(label) => {
+            setItemLabel(label);
+            setChannel("");
+          }}
         />
       </div>
 
@@ -252,7 +255,7 @@ export function CashbookIncomeForm({
           <DropdownSelect
             id={`${idPrefix}-channel`}
             name="channel"
-            options={OPEN_ITEM_CHANNELS}
+            options={openChannelsFor(item)}
             value={channel}
             onChange={setChannel}
           />

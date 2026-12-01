@@ -8,6 +8,8 @@ export type IncomeItem = {
   channel: "BANK" | "CREDIT_CARD" | "CASH" | "CHECK" | null;
   bankName: string | null;
   category: "TRIP" | "FOOD" | "OTHER";
+  /** OTHER kalem kurucu gelir dağılımında yalnızca bu ad verilirse görünür (öğrenci ödemesi değildir). */
+  reportLabel?: string;
 };
 
 const pos = (bankName: string): IncomeItem => ({
@@ -32,6 +34,16 @@ export const INCOME_ITEMS: IncomeItem[] = [
     bankName: "Ziraat Bankası",
     category: "FOOD",
   },
+  // Hesap numaralı kalemler: paranın EFT mi POS mu geldiği formdan seçilir.
+  { label: "Ziraat Bankası Yemek - 095017", channel: null, bankName: "Ziraat Bankası", category: "FOOD" },
+  { label: "Ziraat Bankası Gezi - 095019", channel: null, bankName: "Ziraat Bankası", category: "TRIP" },
+  {
+    label: "Ziraat Bankası Servis - 095014",
+    channel: null,
+    bankName: "Ziraat Bankası",
+    category: "OTHER",
+    reportLabel: "Servis geliri",
+  },
   pos("İş Bankası"),
   eft("İş Bankası"),
   pos("Akbank"),
@@ -45,12 +57,18 @@ export const INCOME_ITEMS: IncomeItem[] = [
   { label: "Gezi Gelirleri", channel: null, bankName: null, category: "TRIP" },
 ];
 
-/** Kanalı belirlemeyen kalemler için seçilebilen kanallar. */
-export const OPEN_ITEM_CHANNELS = [
+const OPEN_ITEM_CHANNELS = [
   { value: "CASH", label: "Nakit" },
   { value: "BANK", label: "EFT / Havale" },
   { value: "CREDIT_CARD", label: "POS" },
 ] as const;
+
+/** Kanalı belirlemeyen kalemde seçilebilen kanallar; banka kaleminde nakit olmaz. */
+export function openChannelsFor(item: IncomeItem) {
+  return OPEN_ITEM_CHANNELS.filter((c) => !(item.bankName && c.value === "CASH"));
+}
+
+export const REPORTED_OTHER_ITEMS = INCOME_ITEMS.filter((i) => i.reportLabel).map((i) => i.label);
 
 export function findIncomeItem(label: string | null | undefined): IncomeItem | null {
   return INCOME_ITEMS.find((i) => i.label === label) ?? null;
