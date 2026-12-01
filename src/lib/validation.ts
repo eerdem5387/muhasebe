@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toMoneyCanonical } from "@/lib/money";
+import { findIncomeItem, OPEN_ITEM_CHANNELS } from "@/lib/income-items";
 
 const opt = z
   .union([z.string(), z.null(), z.undefined()])
@@ -275,98 +276,61 @@ const payeeIdentityRequired = z
 
 export const cashbookChannelSchema = z.enum(["BANK", "CHECK", "CREDIT_CARD", "CASH", "PROMISSORY"]);
 
-const cashbookPaymentLineSchema = z
-  .object({
-    channel: cashbookChannelSchema,
-    bankName: opt,
-    checkInstallments: opt,
-    amount: decimalString,
-    occurredAt: z.string().trim().min(1, "Tarih gerekli."),
-  })
-  .superRefine((data, ctx) => {
-    if (data.channel === "CHECK") {
-      const n = Number(data.checkInstallments);
-      if (!data.checkInstallments || Number.isNaN(n) || n < 1 || n > 48) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["checkInstallments"],
-          message: "Çek için vade sayısı (1–48) girin.",
-        });
-      }
-      if (!data.bankName?.trim()) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["bankName"],
-          message: "Çek için banka adı gerekli.",
-        });
-      }
-    }
-    if (data.channel === "CREDIT_CARD" && !data.bankName?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["bankName"],
-        message: "POS seçin.",
-      });
-    }
-    if (data.channel === "BANK" && !data.bankName?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["bankName"],
-        message: "EFT / Havale için banka hesabı gerekli.",
-      });
-    }
-  });
+const cashbookIncomeLineSchema = z.object({
+  amount: decimalString.refine((v) => Number(v) > 0, { message: "Tutar sıfırdan büyük olmalı." }),
+  occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tarih gerekli."),
+  checkInstallments: opt,
+});
 
 export const cashbookIncomeSchema = z
   .object({
-    /** Opsiyonel; kayıt ayı işlem tarihinden türetilir. */
-    yearMonth: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal(""))
-      .refine((v) => !v || /^\d{4}-\d{2}$/.test(v), { message: "Geçersiz ay." }),
-    incomeCategory: z.enum(["STUDENT", "TRIP", "FOOD", "OTHER"]),
-    studentId: opt,
-    payerFirstName: opt,
-    payerLastName: opt,
-    paymentsJson: z.string().trim().min(2, "En az bir ödeme satırı gerekli."),
+    /** Kanal ve banka bu kalemden türetilir; listede olmayan değer kabul edilmez. */
+    incomeItem: z
+      .string({ message: "Gelir kalemi seçin." })
+      .refine((v) => findIncomeItem(v) != null, { message: "Gelir kalemi seçin." }),
+    /** Yalnızca kanalı belirlemeyen kalemlerde (ör. Gezi) kullanılır. */
+    channel: z.string().optional(),
+    paymentsJson: z.string().transform((raw, ctx) => {
+      let lines: unknown;
+      try {
+        lines = JSON.parse(raw);
+      } catch {
+        lines = null;
+      }
+      const parsed = z.array(cashbookIncomeLineSchema).min(1).safeParse(lines);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const index = typeof issue?.path[0] === "number" ? `Ödeme #${issue.path[0] + 1}: ` : "";
+        ctx.addIssue({
+          code: "custom",
+          message: index ? `${index}${issue.message}` : "En az bir ödeme satırı ekleyin.",
+        });
+        return z.NEVER;
+      }
+      return parsed.data;
+    }),
     notes: z.string().trim().min(2, "Açıklama gerekli."),
   })
   .superRefine((data, ctx) => {
-    if (data.incomeCategory === "STUDENT") {
-      if (!data.studentId?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["studentId"], message: "Öğrenci seçin." });
-      }
-    } else {
-      if (!data.payerFirstName?.trim() || data.payerFirstName.trim().length < 2) {
-        ctx.addIssue({ code: "custom", path: ["payerFirstName"], message: "Ad gerekli." });
-      }
-      if (!data.payerLastName?.trim() || data.payerLastName.trim().length < 2) {
-        ctx.addIssue({ code: "custom", path: ["payerLastName"], message: "Soyad gerekli." });
-      }
+    const item = findIncomeItem(data.incomeItem);
+    if (
+      item &&
+      item.channel == null &&
+      !OPEN_ITEM_CHANNELS.some((c) => c.value === data.channel)
+    ) {
+      ctx.addIssue({ code: "custom", path: ["channel"], message: "Ödeme kanalı seçin." });
     }
-
-    let payments: unknown;
-    try {
-      payments = JSON.parse(data.paymentsJson);
-    } catch {
-      ctx.addIssue({ code: "custom", path: ["paymentsJson"], message: "Ödeme satırları geçersiz." });
-      return;
-    }
-    if (!Array.isArray(payments) || payments.length === 0) {
-      ctx.addIssue({ code: "custom", path: ["paymentsJson"], message: "En az bir ödeme satırı ekleyin." });
-      return;
-    }
-    for (let i = 0; i < payments.length; i++) {
-      const line = cashbookPaymentLineSchema.safeParse(payments[i]);
-      if (!line.success) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["paymentsJson"],
-          message: `Ödeme #${i + 1}: ${line.error.issues[0]?.message ?? "geçersiz"}`,
-        });
-      }
+    if (item?.channel === "CHECK") {
+      data.paymentsJson.forEach((line, i) => {
+        const n = Number(line.checkInstallments);
+        if (!Number.isInteger(n) || n < 1 || n > 48) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["paymentsJson"],
+            message: `Ödeme #${i + 1}: Çek için vade sayısı (1–48) girin.`,
+          });
+        }
+      });
     }
   });
 

@@ -13,6 +13,8 @@ export type MonthlyLedgerRow = {
   bankName: string | null;
   checkInstallments: number | null;
   incomeCategory: IncomeCategoryKey | null;
+  /** Gelir formunda seçilen kalem */
+  incomeItem: string | null;
   payerFirstName: string | null;
   payerLastName: string | null;
   payerIdentityNo: string | null;
@@ -96,6 +98,7 @@ export async function loadMonthlyLedger(db: Db, yearMonth: string): Promise<{
       bankName: entry.bankName,
       checkInstallments: entry.checkInstallments,
       incomeCategory: entry.incomeCategory as IncomeCategoryKey | null,
+      incomeItem: entry.incomeItem,
       payerFirstName: entry.payerFirstName,
       payerLastName: entry.payerLastName,
       payerIdentityNo: entry.payerIdentityNo,
@@ -107,6 +110,7 @@ export async function loadMonthlyLedger(db: Db, yearMonth: string): Promise<{
       title: cashbookTitle({
         side: entry.side,
         incomeCategory: entry.incomeCategory,
+        incomeItem: entry.incomeItem,
         payerFirstName: entry.payerFirstName,
         payerLastName: entry.payerLastName,
         expenseTitle: entry.expenseTitle,
@@ -133,6 +137,7 @@ export async function loadMonthlyLedger(db: Db, yearMonth: string): Promise<{
       bankName: line.plan.bankName,
       checkInstallments: null,
       incomeCategory: isStudent ? "STUDENT" : "OTHER",
+      incomeItem: null,
       payerFirstName: first || null,
       payerLastName: last || null,
       payerIdentityNo: null,

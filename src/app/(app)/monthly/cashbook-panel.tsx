@@ -295,7 +295,9 @@ export function CashbookPanel({
                         <DetailRow
                           label="Gelir kalemi"
                           value={
-                            selected.incomeCategory
+                            selected.incomeItem
+                              ? selected.incomeItem
+                              : selected.incomeCategory
                               ? INCOME_CATEGORY_TR[selected.incomeCategory]
                               : null
                           }

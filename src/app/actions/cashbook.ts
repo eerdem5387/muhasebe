@@ -6,10 +6,12 @@ import { requireOperations } from "@/lib/context";
 import {
   cashbookExpenseSchema,
   cashbookExpenseUpdateSchema,
+  cashbookChannelSchema,
   cashbookIncomeSchema,
 } from "@/lib/validation";
 import { toErrorMessage } from "@/lib/errors";
 import { pushFinanceEventToOkul, serializeCashbookEntry } from "@/server/okul-webhook";
+import { findIncomeItem } from "@/lib/income-items";
 import type { ActionState } from "./types";
 
 function revalidateMonth(yearMonth: string) {
@@ -21,21 +23,6 @@ function yearMonthFromDate(isoDate: string): string {
   return isoDate.slice(0, 7);
 }
 
-function splitFullName(fullName: string): { first: string; last: string } {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { first: "—", last: "—" };
-  if (parts.length === 1) return { first: parts[0]!, last: "—" };
-  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1]! };
-}
-
-type PaymentLine = {
-  channel: "BANK" | "CHECK" | "CREDIT_CARD" | "CASH" | "PROMISSORY";
-  bankName?: string | null;
-  checkInstallments?: string | null;
-  amount: string;
-  occurredAt: string;
-};
-
 export async function createCashbookIncomeAction(
   _prev: ActionState,
   formData: FormData,
@@ -44,32 +31,13 @@ export async function createCashbookIncomeAction(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz veri." };
   const data = parsed.data;
 
-  let payments: PaymentLine[];
-  try {
-    payments = JSON.parse(data.paymentsJson) as PaymentLine[];
-  } catch {
-    return { error: "Ödeme satırları okunamadı." };
-  }
-  if (!Array.isArray(payments) || payments.length === 0) {
-    return { error: "En az bir ödeme satırı ekleyin." };
-  }
+  const payments = data.paymentsJson;
+  const item = findIncomeItem(data.incomeItem);
+  const channel = cashbookChannelSchema.safeParse(item?.channel ?? data.channel);
+  if (!item || !channel.success) return { error: "Gelir kalemi seçin." };
 
   try {
     const ctx = await requireOperations();
-
-    let payerFirstName = data.payerFirstName?.trim() || "";
-    let payerLastName = data.payerLastName?.trim() || "";
-
-    if (data.incomeCategory === "STUDENT") {
-      const student = await ctx.db.student.findFirst({
-        where: { id: data.studentId },
-        select: { fullName: true },
-      });
-      if (!student) return { error: "Öğrenci bulunamadı." };
-      const parts = splitFullName(student.fullName);
-      payerFirstName = parts.first;
-      payerLastName = parts.last;
-    }
 
     const months = new Set<string>();
     for (const pay of payments) {
@@ -83,16 +51,12 @@ export async function createCashbookIncomeAction(
           yearMonth,
           amount: new Prisma.Decimal(pay.amount),
           occurredAt: new Date(`${pay.occurredAt}T12:00:00`),
-          channel: pay.channel,
-          bankName: pay.bankName?.trim() || null,
+          channel: channel.data,
+          bankName: item.bankName,
           checkInstallments:
-            pay.channel === "CHECK" && pay.checkInstallments
-              ? Number(pay.checkInstallments)
-              : null,
-          incomeCategory: data.incomeCategory,
-          payerFirstName,
-          payerLastName,
-          payerIdentityNo: null,
+            channel.data === "CHECK" ? Number(pay.checkInstallments) : null,
+          incomeCategory: item.category,
+          incomeItem: item.label,
           notes: data.notes || null,
         },
       });

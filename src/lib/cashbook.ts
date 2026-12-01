@@ -21,6 +21,7 @@ export type CashbookChannelKey = keyof typeof CASHBOOK_CHANNEL_TR;
 export function cashbookTitle(entry: {
   side: "INCOME" | "EXPENSE";
   incomeCategory?: IncomeCategoryKey | null;
+  incomeItem?: string | null;
   payerFirstName?: string | null;
   payerLastName?: string | null;
   expenseTitle?: string | null;
@@ -28,7 +29,9 @@ export function cashbookTitle(entry: {
   if (entry.side === "EXPENSE") {
     return entry.expenseTitle?.trim() || "Gider";
   }
-  const cat = entry.incomeCategory ? INCOME_CATEGORY_TR[entry.incomeCategory] : "Gelir";
+  const cat = entry.incomeItem
+    ? entry.incomeItem
+    : entry.incomeCategory ? INCOME_CATEGORY_TR[entry.incomeCategory] : "Gelir";
   const name = [entry.payerFirstName, entry.payerLastName].filter(Boolean).join(" ").trim();
   return name ? `${cat} · ${name}` : cat;
 }

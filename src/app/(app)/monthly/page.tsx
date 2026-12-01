@@ -21,23 +21,13 @@ export default async function MonthlyReportPage({
   const canWrite = canManageOperations(ctx.role, ctx.isSuperAdmin);
   const month = parseMonth((await searchParams).month);
 
-  const [{ incomeRows, expenseRows }, students, bankAccountRows, posRows, expenseCardRows] =
+  const [{ incomeRows, expenseRows }, bankAccountRows, expenseCardRows] =
     await Promise.all([
       loadMonthlyLedger(ctx.db, month),
-      ctx.db.student.findMany({
-        select: { id: true, fullName: true, classroom: true },
-        orderBy: { fullName: "asc" },
-        take: 2000,
-      }),
       ctx.db.bankAccountSetting.findMany({
         where: { active: true },
         orderBy: { name: "asc" },
         select: { id: true, name: true },
-      }),
-      ctx.db.cardBankSetting.findMany({
-        where: { active: true },
-        orderBy: { bankName: "asc" },
-        select: { id: true, bankName: true },
       }),
       ctx.db.expenseCardSetting.findMany({
         where: { active: true },
@@ -46,7 +36,6 @@ export default async function MonthlyReportPage({
       }),
     ]);
   const bankAccounts = bankAccountRows.map((a) => ({ id: a.id, name: a.name }));
-  const posDevices = posRows.map((c) => ({ id: c.id, name: c.bankName }));
   const expenseCards = expenseCardRows.map((c) => ({ id: c.id, name: c.name }));
   const incomeBooked = bookedTotal(incomeRows);
   const incomePlanned = plannedTotal(incomeRows);
@@ -62,9 +51,7 @@ export default async function MonthlyReportPage({
           </h1>
           {canWrite ? (
             <HistoricalCashbookModal
-              students={students}
               bankAccounts={bankAccounts}
-              posDevices={posDevices}
               expenseCards={expenseCards}
             />
           ) : null}
@@ -86,12 +73,7 @@ export default async function MonthlyReportPage({
               <h3 className="text-base font-bold uppercase tracking-wide text-slate-900">Gelirler</h3>
               {canWrite ? (
                 <div className="print:hidden">
-                  <IncomeAddModal
-                    month={month}
-                    students={students}
-                    bankAccounts={bankAccounts}
-                    posDevices={posDevices}
-                  />
+                  <IncomeAddModal month={month} />
                 </div>
               ) : null}
             </div>

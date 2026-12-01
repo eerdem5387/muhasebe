@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ActionForm } from "@/components/action-form";
 import { FormModal } from "@/components/form-modal";
 import {
@@ -9,15 +9,10 @@ import {
   updateCashbookExpenseAction,
 } from "@/app/actions/cashbook";
 import { CASHBOOK_CHANNEL_TR } from "@/lib/cashbook";
+import { findIncomeItem, INCOME_ITEMS, OPEN_ITEM_CHANNELS } from "@/lib/income-items";
 import { todayISO } from "@/lib/format";
 import { MoneyInput } from "@/components/money-input";
 import type { MonthlyLedgerRow } from "@/server/monthly-ledger";
-
-export type CashbookStudentOption = {
-  id: string;
-  fullName: string;
-  classroom: string | null;
-};
 
 export type NamedAccountOption = {
   id: string;
@@ -26,22 +21,12 @@ export type NamedAccountOption = {
 
 type PaymentLine = {
   key: string;
-  channel: string;
-  bankName: string;
   checkInstallments: string;
   amount: string;
   occurredAt: string;
 };
 
-/** Gelir: CREDIT_CARD = POS tahsilatı. Gider: CREDIT_CARD = okul harcama kartı. */
-const INCOME_CHANNEL_OPTIONS = [
-  { value: "BANK", label: "EFT / Havale" },
-  { value: "CHECK", label: CASHBOOK_CHANNEL_TR.CHECK },
-  { value: "CREDIT_CARD", label: "POS" },
-  { value: "CASH", label: CASHBOOK_CHANNEL_TR.CASH },
-  { value: "PROMISSORY", label: CASHBOOK_CHANNEL_TR.PROMISSORY },
-] as const;
-
+/** Gider: CREDIT_CARD = okul harcama kartı. */
 const EXPENSE_CHANNEL_OPTIONS = [
   { value: "BANK", label: CASHBOOK_CHANNEL_TR.BANK },
   { value: "CHECK", label: CASHBOOK_CHANNEL_TR.CHECK },
@@ -53,12 +38,45 @@ const EXPENSE_CHANNEL_OPTIONS = [
 function newPaymentLine(defaultDay: string): PaymentLine {
   return {
     key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    channel: "CASH",
-    bankName: "",
     checkInstallments: "",
     amount: "",
     occurredAt: defaultDay,
   };
+}
+
+/** Yalnızca listeden seçim yapılan açılır menü. */
+function DropdownSelect({
+  id,
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select
+      id={id}
+      name={name}
+      className="input"
+      required
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="" disabled>
+        Seçin…
+      </option>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function AccountSelect({
@@ -66,34 +84,20 @@ function AccountSelect({
   name,
   label,
   options,
-  value,
   defaultValue,
-  onChange,
   emptyHint,
 }: {
   id: string;
-  /** Form alanı adı; gelir satırlarında paymentsJson kullanıldığı için verilmez. */
-  name?: string;
+  name: string;
   label: string;
   options: NamedAccountOption[];
-  value?: string;
   defaultValue?: string;
-  onChange?: (value: string) => void;
   emptyHint: string;
 }) {
-  const controlled = value !== undefined;
   return (
     <div className="space-y-1.5">
       <label className="label" htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        {...(name ? { name } : {})}
-        className="input"
-        required
-        {...(controlled
-          ? { value, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange?.(e.target.value) }
-          : { defaultValue: defaultValue || "" })}
-      >
+      <select id={id} name={name} className="input" required defaultValue={defaultValue || ""}>
         <option value="" disabled>
           Seçin…
         </option>
@@ -102,10 +106,7 @@ function AccountSelect({
             {o.name}
           </option>
         ))}
-        {controlled && value && !options.some((o) => o.name === value) ? (
-          <option value={value}>{value}</option>
-        ) : null}
-        {!controlled && defaultValue && !options.some((o) => o.name === defaultValue) ? (
+        {defaultValue && !options.some((o) => o.name === defaultValue) ? (
           <option value={defaultValue}>{defaultValue}</option>
         ) : null}
       </select>
@@ -205,48 +206,25 @@ function parseRequester(notes: string | null | undefined): string {
 }
 
 export function CashbookIncomeForm({
-  students,
   defaultDay,
-  yearMonth,
   idPrefix = "income",
   submitLabel = "Kaydet",
-  bankAccounts = [],
-  posDevices = [],
 }: {
-  students: CashbookStudentOption[];
   defaultDay: string;
-  /** Verilirse gizli alan olarak gönderilir; ay yine işlem tarihinden türetilir. */
-  yearMonth?: string;
   idPrefix?: string;
   submitLabel?: string;
-  bankAccounts?: NamedAccountOption[];
-  /** POS cihazları (gelir tahsilatı) */
-  posDevices?: NamedAccountOption[];
 }) {
-  const [category, setCategory] = useState("STUDENT");
-  const [studentQuery, setStudentQuery] = useState("");
-  const [studentId, setStudentId] = useState("");
+  const [itemLabel, setItemLabel] = useState("");
+  const [channel, setChannel] = useState("");
+  const [notes, setNotes] = useState("");
   const [payments, setPayments] = useState<PaymentLine[]>(() => [newPaymentLine(defaultDay)]);
 
-  const selectedStudent = students.find((s) => s.id === studentId);
-  const filteredStudents = useMemo(() => {
-    const q = studentQuery.trim().toLocaleLowerCase("tr-TR");
-    if (!q) return students.slice(0, 40);
-    return students
-      .filter((s) =>
-        [s.fullName, s.classroom ?? ""].join(" ").toLocaleLowerCase("tr-TR").includes(q),
-      )
-      .slice(0, 40);
-  }, [students, studentQuery]);
-
-  const isStudent = category === "STUDENT";
+  const item = findIncomeItem(itemLabel);
   const paymentsJson = JSON.stringify(
-    payments.map((p) => ({
-      channel: p.channel,
-      bankName: p.bankName?.trim() || "",
-      checkInstallments: p.checkInstallments?.trim() || "",
-      amount: p.amount,
-      occurredAt: p.occurredAt,
+    payments.map(({ amount, occurredAt, checkInstallments }) => ({
+      amount,
+      occurredAt,
+      checkInstallments,
     })),
   );
 
@@ -255,86 +233,31 @@ export function CashbookIncomeForm({
   }
 
   return (
-    <ActionForm action={createCashbookIncomeAction} submitLabel={submitLabel}>
-      {yearMonth ? <input type="hidden" name="yearMonth" value={yearMonth} /> : null}
+    <ActionForm action={createCashbookIncomeAction} submitLabel={submitLabel} keepValues>
       <input type="hidden" name="paymentsJson" value={paymentsJson} />
       <div>
-        <label className="label" htmlFor={`${idPrefix}-category`}>Gelir kalemi</label>
-        <select
-          id={`${idPrefix}-category`}
-          name="incomeCategory"
-          className="input"
-          required
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            setStudentId("");
-            setStudentQuery("");
-          }}
-        >
-          <option value="STUDENT">Öğrenci</option>
-          <option value="TRIP">Gezi</option>
-          <option value="FOOD">Yemek</option>
-          <option value="OTHER">Diğer</option>
-        </select>
+        <label className="label" htmlFor={`${idPrefix}-item`}>Gelir kalemi</label>
+        <DropdownSelect
+          id={`${idPrefix}-item`}
+          name="incomeItem"
+          options={INCOME_ITEMS.map((i) => ({ value: i.label, label: i.label }))}
+          value={itemLabel}
+          onChange={setItemLabel}
+        />
       </div>
 
-      {isStudent ? (
-        <div className="space-y-2">
-          <label className="label" htmlFor={`${idPrefix}-student-search`}>Öğrenci ara</label>
-          <input
-            id={`${idPrefix}-student-search`}
-            className="input"
-            placeholder="Ad yazarak arayın…"
-            value={studentQuery}
-            onChange={(e) => setStudentQuery(e.target.value)}
-            autoComplete="off"
+      {item && !item.channel ? (
+        <div>
+          <label className="label" htmlFor={`${idPrefix}-channel`}>Ödeme kanalı</label>
+          <DropdownSelect
+            id={`${idPrefix}-channel`}
+            name="channel"
+            options={OPEN_ITEM_CHANNELS}
+            value={channel}
+            onChange={setChannel}
           />
-          <input type="hidden" name="studentId" value={studentId} />
-          <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200">
-            {filteredStudents.map((s) => {
-              const active = s.id === studentId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50 ${
-                    active ? "bg-brand-50 text-brand-800" : "text-slate-700"
-                  }`}
-                  onClick={() => {
-                    setStudentId(s.id);
-                    setStudentQuery(s.fullName);
-                  }}
-                >
-                  <span>
-                    {s.fullName}
-                    {s.classroom ? ` · ${s.classroom}` : ""}
-                  </span>
-                </button>
-              );
-            })}
-            {filteredStudents.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-slate-400">Öğrenci bulunamadı.</p>
-            ) : null}
-          </div>
-          {selectedStudent ? (
-            <p className="text-xs text-slate-500">Seçili: {selectedStudent.fullName}</p>
-          ) : (
-            <p className="text-xs text-amber-700">Öğrenci seçimi zorunlu.</p>
-          )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor={`${idPrefix}-payer-first`}>Ödeme yapan — Ad</label>
-            <input id={`${idPrefix}-payer-first`} name="payerFirstName" className="input" required />
-          </div>
-          <div>
-            <label className="label" htmlFor={`${idPrefix}-payer-last`}>Soyad</label>
-            <input id={`${idPrefix}-payer-last`} name="payerLastName" className="input" required />
-          </div>
-        </div>
-      )}
+      ) : null}
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -348,8 +271,8 @@ export function CashbookIncomeForm({
           </button>
         </div>
         <p className="text-xs text-slate-500">
-          Aynı öğrenci için nakit + kredi kartı gibi birden fazla kanalı, farklı tarihlerle girebilirsiniz.
-          Geçmiş bir tarih seçerseniz kayıt o aya düşer.
+          Aynı kalem için farklı tarihlerde birden fazla ödeme girebilirsiniz. Geçmiş bir tarih
+          seçerseniz kayıt o aya düşer.
         </p>
 
         {payments.map((pay, index) => (
@@ -366,51 +289,7 @@ export function CashbookIncomeForm({
                 </button>
               ) : null}
             </div>
-            <div>
-              <label className="label" htmlFor={`${idPrefix}-ch-${pay.key}`}>Ödeme kanalı</label>
-              <select
-                id={`${idPrefix}-ch-${pay.key}`}
-                className="input"
-                value={pay.channel}
-                required
-                onChange={(e) =>
-                  updatePayment(pay.key, {
-                    channel: e.target.value,
-                    bankName:
-                      e.target.value === "BANK" ||
-                      e.target.value === "CREDIT_CARD" ||
-                      e.target.value === "CHECK"
-                        ? pay.bankName
-                        : "",
-                  })
-                }
-              >
-                {INCOME_CHANNEL_OPTIONS.map((c) => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
-                ))}
-              </select>
-            </div>
-              {(pay.channel === "BANK" || pay.channel === "CHECK") && (
-              <AccountSelect
-                id={`${idPrefix}-bank-${pay.key}`}
-                label={pay.channel === "BANK" ? "Hangi banka hesabına?" : "Çek bankası / hesap"}
-                options={bankAccounts}
-                value={pay.bankName}
-                onChange={(v) => updatePayment(pay.key, { bankName: v })}
-                emptyHint="Ayarlar’dan banka hesabı ekleyin."
-              />
-            )}
-            {pay.channel === "CREDIT_CARD" && (
-              <AccountSelect
-                id={`${idPrefix}-bank-${pay.key}`}
-                label="POS"
-                options={posDevices}
-                value={pay.bankName}
-                onChange={(v) => updatePayment(pay.key, { bankName: v })}
-                emptyHint="Ayarlar’dan POS ekleyin."
-              />
-            )}
-            {pay.channel === "CHECK" && (
+            {item?.channel === "CHECK" ? (
               <div>
                 <label className="label" htmlFor={`${idPrefix}-inst-${pay.key}`}>Çek vade sayısı</label>
                 <input
@@ -424,7 +303,7 @@ export function CashbookIncomeForm({
                   required
                 />
               </div>
-            )}
+            ) : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <MoneyInput
                 id={`${idPrefix}-amt-${pay.key}`}
@@ -456,6 +335,8 @@ export function CashbookIncomeForm({
           name="notes"
           className="input"
           placeholder="Gelir açıklaması"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
           required
           minLength={2}
         />
@@ -464,27 +345,11 @@ export function CashbookIncomeForm({
   );
 }
 
-export function IncomeAddModal({
-  month,
-  students,
-  bankAccounts = [],
-  posDevices = [],
-}: {
-  month: string;
-  students: CashbookStudentOption[];
-  bankAccounts?: NamedAccountOption[];
-  posDevices?: NamedAccountOption[];
-}) {
+export function IncomeAddModal({ month }: { month: string }) {
   const defaultDay = todayISO().startsWith(month) ? todayISO() : `${month}-01`;
   return (
     <FormModal buttonLabel="Gelir ekle" title="Gelir ekle" buttonClassName="btn-secondary !py-1.5 text-xs" size="lg">
-      <CashbookIncomeForm
-        students={students}
-        defaultDay={defaultDay}
-        yearMonth={month}
-        bankAccounts={bankAccounts}
-        posDevices={posDevices}
-      />
+      <CashbookIncomeForm defaultDay={defaultDay} />
     </FormModal>
   );
 }

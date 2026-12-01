@@ -178,6 +178,7 @@ export async function exportFinanceSummary(
         payerLastName: true,
         payerIdentityNo: true,
         incomeCategory: true,
+        incomeItem: true,
         channel: true,
         bankName: true,
         checkInstallments: true,
@@ -234,7 +235,12 @@ export async function exportFinanceSummary(
           where: {
             side: "INCOME",
             yearMonth: { in: yearMonths },
-            incomeCategory: { in: ["TRIP", "FOOD", "OTHER"] },
+            // Banka/Nakit/Çek kalemleri (incomeItem dolu + OTHER) öğrenci ödemesi içerebilir;
+            // öğrenci tahsilatları dağılıma ayrıca eklendiği için çift sayılmasın.
+            OR: [
+              { incomeCategory: { in: ["TRIP", "FOOD"] } },
+              { incomeCategory: "OTHER", incomeItem: null },
+            ],
           },
           select: {
             id: true,
@@ -426,6 +432,7 @@ export async function exportFinanceSummary(
           : cashbookEntryTitle({
               side: "INCOME",
               incomeCategory: row.incomeCategory,
+              incomeItem: row.incomeItem,
               payerFirstName: row.payerFirstName,
               payerLastName: row.payerLastName,
               expenseTitle: row.expenseTitle,
@@ -440,7 +447,7 @@ export async function exportFinanceSummary(
       notes: row.notes,
       bankName: row.bankName,
       checkInstallments: row.checkInstallments,
-      incomeCategory: row.incomeCategory,
+      incomeCategory: row.incomeItem ?? row.incomeCategory,
       payerFirstName: row.payerFirstName,
       payerLastName: row.payerLastName,
       payerIdentityNo: row.payerIdentityNo,

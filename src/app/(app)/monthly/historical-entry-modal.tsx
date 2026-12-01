@@ -6,7 +6,6 @@ import { todayISO } from "@/lib/format";
 import {
   CashbookExpenseForm,
   CashbookIncomeForm,
-  type CashbookStudentOption,
   type NamedAccountOption,
 } from "./entry-form";
 
@@ -14,14 +13,10 @@ type Side = "INCOME" | "EXPENSE";
 
 /** Başlık altındaki geçmiş tarihli gelir/gider giriş kapısı. */
 export function HistoricalCashbookModal({
-  students,
   bankAccounts = [],
-  posDevices = [],
   expenseCards = [],
 }: {
-  students: CashbookStudentOption[];
   bankAccounts?: NamedAccountOption[];
-  posDevices?: NamedAccountOption[];
   expenseCards?: NamedAccountOption[];
 }) {
   const [side, setSide] = useState<Side>("INCOME");
@@ -68,12 +63,9 @@ export function HistoricalCashbookModal({
         {side === "INCOME" ? (
           <CashbookIncomeForm
             key="hist-income"
-            students={students}
             defaultDay={defaultDay}
             idPrefix="hist-income"
             submitLabel="Geçmiş geliri kaydet"
-            bankAccounts={bankAccounts}
-            posDevices={posDevices}
           />
         ) : (
           <CashbookExpenseForm

@@ -495,6 +495,8 @@ model CashbookEntry {
   checkInstallments Int?
   /// Gelir: Öğrenci / Gezi / Yemek / Diğer
   incomeCategory    CashbookIncomeCategory?
+  /// Gelir: formda seçilen kalem (lib/income-items.ts); eski kayıtlarda boş
+  incomeItem        String?
   payerFirstName    String?
   payerLastName     String?
   payerIdentityNo   String?

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import type { ActionState } from "@/app/actions/types";
 import { emptyState } from "@/app/actions/types";
 import { FormError, FormSuccess, SubmitButton } from "@/components/ui";
@@ -12,14 +12,17 @@ export function ActionForm({
   submitLabel,
   className,
   onSuccess,
+  keepValues = false,
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   children: React.ReactNode;
   submitLabel: string;
   className?: string;
   onSuccess?: () => void;
+  /** React `action` sonrası formu sıfırlar; true ise hata sonrası girilenler korunur. */
+  keepValues?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, emptyState);
+  const [state, formAction, pending] = useActionState(action, emptyState);
   const lastSuccess = useRef<string | null>(null);
   const modalClose = useModalClose();
 
@@ -32,11 +35,25 @@ export function ActionForm({
   }, [state.success, onSuccess, modalClose]);
 
   return (
-    <form action={formAction} encType="multipart/form-data" className={className ?? "min-w-0 space-y-4"}>
+    <form
+      {...(keepValues
+        ? {
+            onSubmit: (e: React.FormEvent<HTMLFormElement>) => {
+              e.preventDefault();
+              if (pending) return;
+              const data = new FormData(e.currentTarget);
+              startTransition(() => formAction(data));
+            },
+          }
+        : { action: formAction, encType: "multipart/form-data" })}
+      className={className ?? "min-w-0 space-y-4"}
+    >
       <FormError message={state.error} />
       <FormSuccess message={state.success} />
       {children}
-      <SubmitButton>{submitLabel}</SubmitButton>
+      <fieldset disabled={keepValues && pending} className="contents">
+        <SubmitButton>{submitLabel}</SubmitButton>
+      </fieldset>
     </form>
   );
 }
