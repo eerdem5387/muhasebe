@@ -234,6 +234,19 @@ export const expenseRequestSchema = z
     }
   });
 
+export const expenseRequestUpdateSchema = expenseRequestSchema
+  .and(
+    z.object({
+      id: z.string().trim().min(1, "Talep gerekli."),
+      version: z.string().trim().min(1, "Talep sürümü gerekli."),
+    }),
+  )
+  .superRefine((data, ctx) => {
+    if (data.total != null && Number(data.total) <= 0) {
+      ctx.addIssue({ code: "custom", path: ["total"], message: "Tutar sıfırdan büyük olmalı." });
+    }
+  });
+
 export const completeExpenseRequestSchema = z.object({
   id: z.string().trim().min(1),
   amount: decimalString,

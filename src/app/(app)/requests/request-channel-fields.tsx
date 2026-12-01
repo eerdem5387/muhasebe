@@ -8,14 +8,27 @@ export type NamedOption = { id: string; name: string };
 export function RequestChannelFields({
   bankAccounts,
   expenseCards,
+  defaultChannel = "BANK",
+  defaultBankName = null,
 }: {
   bankAccounts: NamedOption[];
   expenseCards: NamedOption[];
+  defaultChannel?: string;
+  defaultBankName?: string | null;
 }) {
-  const [channel, setChannel] = useState("BANK");
+  // TRANSFER eski kayıtlarda banka anlamına gelir.
+  const initialChannel = defaultChannel === "TRANSFER" ? "BANK" : defaultChannel;
+  const [channel, setChannel] = useState(initialChannel);
   const needsBank = channel === "BANK" || channel === "CHECK";
   const needsCard = channel === "CREDIT_CARD";
-  const options = needsCard ? expenseCards : needsBank ? bankAccounts : [];
+  const settingsOptions = needsCard ? expenseCards : needsBank ? bankAccounts : [];
+  // Kayıtlı hesap/kart, kanal türü aynı kaldıkça seçili gelir (pasife alınmış olsa bile).
+  const sameKind = needsCard === (initialChannel === "CREDIT_CARD");
+  const currentName = sameKind && defaultBankName ? defaultBankName : "";
+  const options =
+    currentName && !settingsOptions.some((o) => o.name === currentName)
+      ? [{ id: `current:${currentName}`, name: currentName }, ...settingsOptions]
+      : settingsOptions;
   const label = needsCard
     ? "Kredi kartı"
     : channel === "CHECK"
@@ -48,7 +61,14 @@ export function RequestChannelFields({
       {needsBank || needsCard ? (
         <div className="space-y-1.5">
           <label className="label" htmlFor="request-bankName">{label}</label>
-          <select id="request-bankName" name="bankName" className="input" required defaultValue="">
+          <select
+            key={needsCard ? "card" : "bank"}
+            id="request-bankName"
+            name="bankName"
+            className="input"
+            required
+            defaultValue={currentName}
+          >
             <option value="" disabled>
               Seçin…
             </option>

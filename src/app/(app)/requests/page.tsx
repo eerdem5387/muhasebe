@@ -11,6 +11,7 @@ import { FormModal } from "@/components/form-modal";
 import { Badge } from "@/components/ui";
 import { CHANNEL_TR, STATUS_TR, fmtDate, fmtMoney, todayISO } from "@/lib/format";
 import { RequestDateFilter } from "./date-filter";
+import { EditRequestButton } from "./edit-request-form";
 import { DeleteRequestButton } from "./delete-button";
 import { MoneyInput } from "@/components/money-input";
 import { RequestAmountFields } from "./request-amount-fields";
@@ -183,6 +184,24 @@ export default async function RequestsPage({
                 <p className="text-sm font-semibold tabular-nums text-ink-900">
                   {r.total != null ? fmtMoney(Number(r.total)) : "—"}
                 </p>
+                {canWrite ? (
+                  <EditRequestButton
+                    request={{
+                      id: r.id,
+                      version: r.updatedAt.toISOString(),
+                      status: r.status,
+                      hasApproval: r.founderApprovedAt != null || r.principalApprovedAt != null,
+                      title: r.title,
+                      requesterName: r.requesterName,
+                      channel: r.channel,
+                      bankName: r.bankName,
+                      notes: r.notes,
+                      total: r.total != null ? r.total.toFixed(2) : null,
+                    }}
+                    bankAccounts={bankAccounts}
+                    expenseCards={expenseCards}
+                  />
+                ) : null}
                 {canWrite ? <DeleteRequestButton id={r.id} /> : null}
               </div>
             </div>

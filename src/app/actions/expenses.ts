@@ -6,6 +6,7 @@ import { requireAuth, requireOperations, canApproveAsPrincipal, canManageOperati
 import {
   completeExpenseRequestSchema,
   expenseRequestSchema,
+  expenseRequestUpdateSchema,
   expenseSchema,
 } from "@/lib/validation";
 import { ForbiddenError, toErrorMessage } from "@/lib/errors";
@@ -15,6 +16,7 @@ import {
   applyExpenseRequestRejection,
   completeExpenseRequest,
 } from "@/server/expense-request-approval";
+import { editExpenseRequest } from "@/server/expense-request-edit";
 import {
   pushFinanceEventToOkul,
   serializeExpenseRequest,
@@ -118,6 +120,46 @@ export async function createExpenseRequestAction(
   revalidatePath("/requests");
   revalidatePath("/", "layout");
   return { success: "Talep gönderildi. Kurucu onayı (okul paneli) bekleniyor." };
+}
+
+/** Yanlış girilen talep içeriğini düzeltir (okul paneline de bildirir). */
+export async function updateExpenseRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const parsed = expenseRequestUpdateSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz veri." };
+  const data = parsed.data;
+  const usesBank = data.channel !== "CASH" && data.channel !== "PROMISSORY";
+
+  let resetApprovals = false;
+  try {
+    const ctx = await requireOperations();
+    const result = await editExpenseRequest({
+      tenantId: ctx.tenantId,
+      requestId: data.id,
+      version: data.version,
+      title: data.title,
+      requesterName: data.requesterName,
+      channel: data.channel,
+      bankName: usesBank ? data.bankName.trim() || null : null,
+      notes: data.notes,
+      total: data.total,
+    });
+    resetApprovals = result.resetApprovals;
+  } catch (err) {
+    // Sürüm çakışmasında liste de güncel hale gelsin.
+    revalidatePath("/requests");
+    return { error: toErrorMessage(err) };
+  }
+  revalidatePath("/requests");
+  revalidatePath("/monthly");
+  revalidatePath("/", "layout");
+  return {
+    success: resetApprovals
+      ? "Talep güncellendi. İçerik değiştiği için yeniden onay bekleniyor."
+      : "Talep güncellendi.",
+  };
 }
 
 export async function completeExpenseRequestAction(

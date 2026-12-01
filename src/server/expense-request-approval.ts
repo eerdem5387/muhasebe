@@ -10,7 +10,7 @@ import {
 } from "@/server/okul-webhook";
 
 /** RequestChannel → CashbookChannel */
-function toCashbookChannel(
+export function toCashbookChannel(
   channel: string,
 ): "BANK" | "CHECK" | "CREDIT_CARD" | "CASH" | "PROMISSORY" {
   if (channel === "CREDIT_CARD") return "CREDIT_CARD";
@@ -18,6 +18,15 @@ function toCashbookChannel(
   if (channel === "PROMISSORY") return "PROMISSORY";
   if (channel === "BANK" || channel === "TRANSFER") return "BANK";
   return "CASH";
+}
+
+/** Talepten kasaya yazılan gider notu. */
+export function composeCashbookNotes(req: { notes: string | null; requesterName: string }) {
+  return (
+    [req.notes?.trim() || null, req.requesterName ? `Talep eden: ${req.requesterName}` : null]
+      .filter(Boolean)
+      .join(" · ") || null
+  );
 }
 
 export async function applyExpenseRequestApproval(input: {
@@ -166,12 +175,7 @@ export async function completeExpenseRequest(input: {
       channel: toCashbookChannel(req.channel),
       bankName: req.bankName?.trim() || null,
       expenseTitle: req.title,
-      notes: [
-        req.notes?.trim() || null,
-        req.requesterName ? `Talep eden: ${req.requesterName}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ") || null,
+      notes: composeCashbookNotes(req),
     },
   });
 
