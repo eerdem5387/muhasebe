@@ -1,29 +1,66 @@
 /**
- * Production/local: demo süper admin + muhasebe@leventokullari.com hesabını garanti eder.
+ * Her dağıtımda okulu, varsayılan gelir planı kalemlerini ve iki sabit hesabı garanti eder.
  * Usage: npx tsx scripts/ensure-users.ts
+ *
+ * Şifreler kodda tutulmaz (depo herkese açık). Ortam değişkeninden okunur:
+ *   DEMO_ADMIN_PASSWORD       → demo@muhasebe.test (süper admin)
+ *   LEVENT_MUHASEBE_PASSWORD  → muhasebe@leventokullari.com (muhasebe)
+ *
+ * - Değişken tanımlıysa hesap yoksa oluşturulur, varsa şifresi bu değere ayarlanır
+ *   (şifre değiştirmek için: Vercel'de değeri güncelleyip yeniden dağıtın).
+ * - Tanımlı değilse var olan hesabın şifresine dokunulmaz; olmayan hesap oluşturulmaz.
  */
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type TenantRole } from "@prisma/client";
 import { hashPassword } from "../src/lib/auth";
 
 const prisma = new PrismaClient();
-const LEVENT_PASSWORD = "LeventMuh2026!";
-const DEMO_PASSWORD = "123456";
+const MIN_PASSWORD_LENGTH = 6;
 
-async function upsertUser(
-  email: string,
-  name: string,
-  isSuperAdmin: boolean,
-  password: string,
+async function ensureAccount(
+  tenantId: string,
+  account: { email: string; name: string; isSuperAdmin: boolean; role: TenantRole; envVar: string },
 ) {
-  const passwordHash = await hashPassword(password);
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return prisma.user.update({
-      where: { id: existing.id },
-      data: { name, passwordHash, isSuperAdmin },
-    });
+  const password = process.env[account.envVar]?.trim() || null;
+  if (password && password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`${account.envVar} en az ${MIN_PASSWORD_LENGTH} karakter olmalı.`);
   }
-  return prisma.user.create({ data: { email, name, passwordHash, isSuperAdmin } });
+
+  const existing = await prisma.user.findUnique({ where: { email: account.email } });
+  let userId = existing?.id ?? null;
+
+  if (existing) {
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        name: account.name,
+        isSuperAdmin: account.isSuperAdmin,
+        ...(password ? { passwordHash: await hashPassword(password) } : {}),
+      },
+    });
+  } else if (password) {
+    const created = await prisma.user.create({
+      data: {
+        email: account.email,
+        name: account.name,
+        isSuperAdmin: account.isSuperAdmin,
+        passwordHash: await hashPassword(password),
+      },
+    });
+    userId = created.id;
+  }
+
+  if (!userId) {
+    console.log(`- ${account.email}: yok ve ${account.envVar} tanımlı değil, atlandı.`);
+    return;
+  }
+
+  await prisma.tenantUser.upsert({
+    where: { tenantId_userId: { tenantId, userId } },
+    update: { role: account.role },
+    create: { tenantId, userId, role: account.role },
+  });
+  const action = !existing ? "oluşturuldu" : password ? "şifresi güncellendi" : "şifresi korundu";
+  console.log(`- ${account.email}: ${action}.`);
 }
 
 async function main() {
@@ -37,23 +74,19 @@ async function main() {
     });
   }
 
-  const demo = await upsertUser("demo@muhasebe.test", "Okul Yöneticisi", true, DEMO_PASSWORD);
-  await prisma.tenantUser.upsert({
-    where: { tenantId_userId: { tenantId: tenant.id, userId: demo.id } },
-    update: { role: "ADMIN" },
-    create: { tenantId: tenant.id, userId: demo.id, role: "ADMIN" },
+  await ensureAccount(tenant.id, {
+    email: "demo@muhasebe.test",
+    name: "Okul Yöneticisi",
+    isSuperAdmin: true,
+    role: "ADMIN",
+    envVar: "DEMO_ADMIN_PASSWORD",
   });
-
-  const muhasebe = await upsertUser(
-    "muhasebe@leventokullari.com",
-    "Levent Muhasebe",
-    false,
-    LEVENT_PASSWORD,
-  );
-  await prisma.tenantUser.upsert({
-    where: { tenantId_userId: { tenantId: tenant.id, userId: muhasebe.id } },
-    update: { role: "ACCOUNTANT" },
-    create: { tenantId: tenant.id, userId: muhasebe.id, role: "ACCOUNTANT" },
+  await ensureAccount(tenant.id, {
+    email: "muhasebe@leventokullari.com",
+    name: "Levent Muhasebe",
+    isSuperAdmin: false,
+    role: "ACCOUNTANT",
+    envVar: "LEVENT_MUHASEBE_PASSWORD",
   });
 
   await prisma.incomePlanCategory.createMany({
@@ -64,8 +97,6 @@ async function main() {
     ],
     skipDuplicates: true,
   });
-
-  console.log("OK — demo@muhasebe.test (süper admin), muhasebe@leventokullari.com (muhasebe)");
 }
 
 main()

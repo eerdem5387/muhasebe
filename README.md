@@ -42,9 +42,22 @@ npm run db:seed
 npm run dev
 ```
 
-Demo giriş (şifre hepsi `123456`):
+Yerel demo giriş (`npm run db:seed` ile yalnızca yerel veritabanında oluşur, şifre hepsi `123456`):
 
 - `demo@muhasebe.test` — Yönetici
 - `muhasebe@okul.test` — Muhasebe
 - `mudur@okul.test` — Müdür
 - `kurucu@okul.test` — Kurucu
+
+## Canlı hesap şifreleri
+
+Depo herkese açık olduğu için şifreler kodda tutulmaz. Her dağıtımda çalışan
+`scripts/ensure-users.ts`, iki sabit hesabın şifresini Vercel ortam değişkenlerinden alır:
+
+| Değişken | Hesap |
+| --- | --- |
+| `DEMO_ADMIN_PASSWORD` | `demo@muhasebe.test` (süper admin) |
+| `LEVENT_MUHASEBE_PASSWORD` | `muhasebe@leventokullari.com` |
+
+Değişken tanımlıysa şifre her dağıtımda bu değere ayarlanır; tanımlı değilse mevcut şifreye
+dokunulmaz. Şifre değiştirmek için değeri Vercel'de güncelleyip yeniden dağıtın.
