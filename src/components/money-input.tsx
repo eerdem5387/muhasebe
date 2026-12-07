@@ -1,8 +1,23 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { formatMoneyInput, joinMoneyParts, splitMoneyParts, toMoneyCanonical } from "@/lib/money";
+
+/** "1735000" → "1.735.000" (yalnızca görünüm; kayıt değeri noktasız kalır). */
+function groupThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** Görünen metinde, sağında `digitsRight` kadar rakam kalacak imleç konumu. */
+function caretForDigitsRight(display: string, digitsRight: number): number {
+  let seen = 0;
+  for (let i = display.length; i > 0; i--) {
+    if (seen === digitsRight) return i;
+    if (/\d/.test(display[i - 1])) seen++;
+  }
+  return 0;
+}
 
 type MoneyInputProps = {
   name?: string;
@@ -43,6 +58,8 @@ export function MoneyInput({
   const fracRef = useRef<HTMLInputElement>(null);
   const focusedRef = useRef(false);
   const controlled = value !== undefined;
+  /** Biçimlendirme sonrası imleç: sağında kalması gereken rakam sayısı. */
+  const pendingCaretRef = useRef<number | null>(null);
 
   const initial = splitMoneyParts(controlled ? value : defaultValue);
   const emptyStart = !controlled && defaultValue == null;
@@ -58,7 +75,17 @@ export function MoneyInput({
     setNegative(parts.negative);
   }, [controlled, value]);
 
-  const displayInt = intPart === "" ? "" : intPart;
+  const displayInt = groupThousands(intPart);
+
+  useLayoutEffect(() => {
+    const el = intRef.current;
+    const digitsRight = pendingCaretRef.current;
+    if (!el || digitsRight == null) return;
+    pendingCaretRef.current = null;
+    if (document.activeElement !== el) return;
+    const pos = caretForDigitsRight(el.value, digitsRight);
+    el.setSelectionRange(pos, pos);
+  }, [displayInt]);
   const canonical = joinMoneyParts(intPart || "0", fracPart || "00", negative);
 
   function sanitizeInt(raw: string): string {
@@ -69,8 +96,10 @@ export function MoneyInput({
     onValueChange?.(joinMoneyParts(nextInt || "0", (nextFrac + "00").slice(0, 2), nextNeg));
   }
 
-  function onIntChange(raw: string) {
+  function onIntChange(raw: string, caret: number | null) {
     const next = sanitizeInt(raw);
+    const digitsRight = raw.slice(caret ?? raw.length).replace(/\D/g, "").length;
+    pendingCaretRef.current = Math.min(digitsRight, next.length);
     setIntPart(next);
     pushChange(next, fracPart);
   }
@@ -99,6 +128,15 @@ export function MoneyInput({
   }
 
   function onIntKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // Binlik noktası silinemez: imleci noktanın öbür yanına alıp rakamı sildir.
+    {
+      const el = e.currentTarget;
+      const pos = el.selectionStart ?? 0;
+      if (pos === (el.selectionEnd ?? 0)) {
+        if (e.key === "Backspace" && el.value[pos - 1] === ".") el.setSelectionRange(pos - 1, pos - 1);
+        if (e.key === "Delete" && el.value[pos] === ".") el.setSelectionRange(pos + 1, pos + 1);
+      }
+    }
     if (e.key === "," || e.key === "." || e.key === "Decimal") {
       e.preventDefault();
       if (fracPart === "") setFracPart("00");
@@ -188,7 +226,7 @@ export function MoneyInput({
           className="min-w-0 flex-1 border-0 bg-transparent py-2.5 text-right outline-none focus:ring-0"
           value={displayInt}
           placeholder={placeholder ?? "0"}
-          onChange={(e) => onIntChange(e.target.value)}
+          onChange={(e) => onIntChange(e.target.value, e.target.selectionStart)}
           onKeyDown={onIntKeyDown}
           onBlur={onIntBlur}
           onFocus={(e) => {
