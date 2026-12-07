@@ -133,6 +133,43 @@ export async function applyExpenseRequestRejection(input: {
   return { ok: true as const, request: updated };
 }
 
+/**
+ * Reddi geri alır: red bilgileri silinir, mevcut onaylar korunur. Onay kuralı zaten
+ * sağlanıyorsa talep onaylı olur, değilse eksik onayı bekler.
+ */
+export async function restoreRejectedExpenseRequest(input: { tenantId: string; requestId: string }) {
+  const db = getTenantDb(input.tenantId);
+  const req = await db.expenseRequest.findFirst({ where: { id: input.requestId } });
+  if (!req) return { ok: false as const, error: "Talep bulunamadı.", status: 404 };
+  if (req.status !== "REJECTED") {
+    return { ok: false as const, error: "Yalnızca reddedilmiş talep geri alınabilir.", status: 409 };
+  }
+
+  const restored = await db.expenseRequest.updateMany({
+    where: { id: req.id, status: "REJECTED" },
+    data: {
+      status: isApprovalSatisfied(req) ? "APPROVED" : "PENDING",
+      rejectedAt: null,
+      rejectedById: null,
+      rejectedByName: null,
+      rejectReason: null,
+    },
+  });
+  if (restored.count !== 1) {
+    return { ok: false as const, error: "Talep bu arada değişti, sayfayı yenileyin.", status: 409 };
+  }
+
+  const updated = await db.expenseRequest.findFirst({ where: { id: req.id } });
+  if (updated) {
+    await pushFinanceEventToOkul(
+      "expense_request.upserted",
+      input.tenantId,
+      serializeExpenseRequest(updated),
+    );
+  }
+  return { ok: true as const, request: updated };
+}
+
 /** Muhasebeci tutarı girip harcamayı tamamlar; aylık kasaya gider yazar. */
 export async function completeExpenseRequest(input: {
   tenantId: string;

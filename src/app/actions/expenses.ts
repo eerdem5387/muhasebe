@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { requireAuth, requireOperations, canApproveAsPrincipal, canManageOperations } from "@/lib/context";
+import {
+  requireAuth,
+  requireOperations,
+  requireSettings,
+  canApproveAsPrincipal,
+  canRejectExpenseRequest,
+} from "@/lib/context";
 import {
   completeExpenseRequestSchema,
   expenseRequestSchema,
@@ -15,6 +21,7 @@ import {
   applyExpenseRequestApproval,
   applyExpenseRequestRejection,
   completeExpenseRequest,
+  restoreRejectedExpenseRequest,
 } from "@/server/expense-request-approval";
 import { editExpenseRequest } from "@/server/expense-request-edit";
 import {
@@ -214,8 +221,8 @@ export async function approveRequestAction(formData: FormData): Promise<void> {
 export async function rejectRequestAction(formData: FormData): Promise<void> {
   const ctx = await requireAuth();
   const id = String(formData.get("id") ?? "");
-  if (!canApproveAsPrincipal(ctx.role, ctx.isSuperAdmin) && !canManageOperations(ctx.role, ctx.isSuperAdmin)) {
-    throw new ForbiddenError();
+  if (!canRejectExpenseRequest(ctx.role, ctx.isSuperAdmin)) {
+    throw new ForbiddenError("Talebi yalnızca kurucu, müdür veya yönetici reddedebilir.");
   }
   await applyExpenseRequestRejection({
     tenantId: ctx.tenantId,
@@ -228,15 +235,56 @@ export async function rejectRequestAction(formData: FormData): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-/** Yanlış oluşturulan talebi siler (okul paneline de bildirir). */
-export async function deleteExpenseRequestAction(formData: FormData): Promise<void> {
-  const ctx = await requireOperations();
-  const id = String(formData.get("id") ?? "");
-  if (!id) return;
-  const existing = await ctx.db.expenseRequest.findFirst({ where: { id } });
-  if (!existing) return;
-  await ctx.db.expenseRequest.deleteMany({ where: { id } });
-  revalidatePath("/", "layout");
-  await pushFinanceEventToOkul("expense_request.deleted", ctx.tenantId, { id });
-  revalidatePath("/requests");
+/**
+ * Yanlış oluşturulan talebi siler (okul paneline de bildirir).
+ * Muhasebe yalnızca hiç onay almamış talebi silebilir; yönetici her talebi silebilir.
+ * Hata mesajı döner, başarıda null.
+ */
+export async function deleteExpenseRequestAction(formData: FormData): Promise<string | null> {
+  try {
+    const ctx = await requireOperations();
+    const id = String(formData.get("id") ?? "");
+    if (!id) return "Talep bulunamadı.";
+    const isAdmin = ctx.isSuperAdmin || ctx.role === "ADMIN";
+
+    // Koşul silme sorgusunun içinde: kontrol ile silme arasında onay gelirse silinmez.
+    const deleted = await ctx.db.expenseRequest.deleteMany({
+      where: isAdmin
+        ? { id }
+        : {
+            id,
+            status: { in: ["PENDING", "REJECTED"] },
+            founderApprovedAt: null,
+            principalApprovedAt: null,
+          },
+    });
+    revalidatePath("/requests");
+    revalidatePath("/", "layout");
+    if (deleted.count === 0) {
+      const exists = await ctx.db.expenseRequest.count({ where: { id } });
+      return exists
+        ? "Onay almış bir talep silinemez. Gerekiyorsa yöneticiye başvurun."
+        : "Talep bulunamadı.";
+    }
+    await pushFinanceEventToOkul("expense_request.deleted", ctx.tenantId, { id });
+    return null;
+  } catch (err) {
+    return toErrorMessage(err);
+  }
+}
+
+/** Yönetici: reddedilmiş talebi onay durumuyla birlikte geri açar (okul paneline de bildirir). */
+export async function restoreRejectedRequestAction(formData: FormData): Promise<string | null> {
+  try {
+    const ctx = await requireSettings();
+    const result = await restoreRejectedExpenseRequest({
+      tenantId: ctx.tenantId,
+      requestId: String(formData.get("id") ?? ""),
+    });
+    revalidatePath("/requests");
+    revalidatePath("/", "layout");
+    return result.ok ? null : result.error;
+  } catch (err) {
+    return toErrorMessage(err);
+  }
 }

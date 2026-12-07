@@ -12,10 +12,10 @@ Tek okul için sade nakit takibi: yıllık kayıt ücreti, tahsilat belgeleri, k
 
 | Rol | Yetki |
 | --- | --- |
-| Muhasebe (`ACCOUNTANT`) | Öğrenci, tahsilat, gider, talep oluşturma |
+| Muhasebe (`ACCOUNTANT`) | Öğrenci, tahsilat, gider, talep oluşturma. Talep reddedemez; yalnızca hiç onay almamış talebi silebilir |
 | Müdür (`PRINCIPAL`) | Harcama talebi onayı / red |
 | Kurucu (`FOUNDER`) | Harcama talebi onayı / red |
-| Yönetici (`ADMIN`) | Kullanıcı, banka KK ayarları, kalemler + tüm işlemler |
+| Yönetici (`ADMIN`) | Kullanıcı, banka KK ayarları, kalemler + tüm işlemler (reddi geri alma dahil) |
 
 Harcama talebi **müdür ve kurucu** onaylamadan (sıra önemli değil) gider kaydına bağlanamaz.
 

@@ -1,8 +1,12 @@
-import { requireAuth, canManageOperations } from "@/lib/context";
-import { approvalProgress } from "@/lib/expense-approval-rule";
+import {
+  requireAuth,
+  canManageOperations,
+  canManageSettings,
+  canRejectExpenseRequest,
+} from "@/lib/context";
+import { approvalProgress, hasAnyApproval } from "@/lib/expense-approval-rule";
 import {
   completeExpenseRequestAction,
-  createExpenseRequestAction,
   rejectRequestAction,
 } from "@/app/actions/expenses";
 import { PageHeader } from "@/components/page-header";
@@ -11,8 +15,9 @@ import { FormModal } from "@/components/form-modal";
 import { Badge } from "@/components/ui";
 import { CHANNEL_TR, STATUS_TR, fmtDate, fmtMoney, todayISO } from "@/lib/format";
 import { RequestDateFilter } from "./date-filter";
+import { CreateRequestForm } from "./create-request-form";
 import { EditRequestButton } from "./edit-request-form";
-import { DeleteRequestButton } from "./delete-button";
+import { DeleteRequestButton, RestoreRequestButton } from "./delete-button";
 import { MoneyInput } from "@/components/money-input";
 import { RequestAmountFields } from "./request-amount-fields";
 import { RequestChannelFields } from "./request-channel-fields";
@@ -36,6 +41,8 @@ export default async function RequestsPage({
 }) {
   const ctx = await requireAuth();
   const canWrite = canManageOperations(ctx.role, ctx.isSuperAdmin);
+  const canReject = canRejectExpenseRequest(ctx.role, ctx.isSuperAdmin);
+  const isAdmin = canManageSettings(ctx.role, ctx.isSuperAdmin);
   const date = parseDay((await searchParams).date);
   const today = todayISO();
 
@@ -73,7 +80,7 @@ export default async function RequestsPage({
         actions={
           canWrite ? (
             <FormModal buttonLabel="Talep oluştur" title="Yeni talep">
-              <ActionForm action={createExpenseRequestAction} submitLabel="Talebi gönder">
+              <CreateRequestForm>
                 <div>
                   <label className="label" htmlFor="title">Harcama kalemi</label>
                   <input
@@ -110,7 +117,7 @@ export default async function RequestsPage({
                     minLength={2}
                   />
                 </div>
-              </ActionForm>
+              </CreateRequestForm>
             </FormModal>
           ) : undefined
         }
@@ -202,11 +209,19 @@ export default async function RequestsPage({
                     expenseCards={expenseCards}
                   />
                 ) : null}
-                {canWrite ? <DeleteRequestButton id={r.id} /> : null}
+                {canWrite && (isAdmin || !hasAnyApproval(r)) ? (
+                  <DeleteRequestButton id={r.id} />
+                ) : null}
               </div>
             </div>
 
-            {r.status === "PENDING" && canWrite ? (
+            {r.status === "REJECTED" && isAdmin ? (
+              <div className="mt-2 flex flex-wrap gap-2 border-t border-ink-100 pt-2">
+                <RestoreRequestButton id={r.id} />
+              </div>
+            ) : null}
+
+            {r.status === "PENDING" && canReject ? (
               <div className="mt-2 flex flex-wrap gap-2 border-t border-ink-100 pt-2">
                 <MiniForm action={rejectRequestAction}>
                   <input type="hidden" name="id" value={r.id} />

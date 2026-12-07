@@ -11,6 +11,20 @@ export const DUAL_APPROVAL_THRESHOLD_TRY = 5000;
 
 export type ApprovalSlot = "founder" | "principal";
 
+/** En az bir onay almış ya da onaylanmış/tamamlanmış talep: muhasebe silemez. */
+export function hasAnyApproval(row: {
+  status: string;
+  founderApprovedAt: Date | null;
+  principalApprovedAt: Date | null;
+}): boolean {
+  return (
+    row.status === "APPROVED" ||
+    row.status === "COMPLETED" ||
+    row.founderApprovedAt != null ||
+    row.principalApprovedAt != null
+  );
+}
+
 type Amount = { toString(): string } | number | null | undefined;
 
 export function requiresDualApproval(total: Amount): boolean {

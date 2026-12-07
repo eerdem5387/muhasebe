@@ -75,6 +75,14 @@ export function canApproveAsFounder(role: TenantRole, isSuperAdmin = false): boo
   return isSuperAdmin || role === "ADMIN" || role === "FOUNDER";
 }
 
+/**
+ * Harcama talebini reddetme: yalnızca onay makamları (kurucu, müdür) ve yönetici.
+ * Muhasebe rolü hiçbir durumda reddedemez.
+ */
+export function canRejectExpenseRequest(role: TenantRole, isSuperAdmin = false): boolean {
+  return isSuperAdmin || role === "ADMIN" || role === "PRINCIPAL" || role === "FOUNDER";
+}
+
 export function canManageSettings(role: TenantRole, isSuperAdmin = false): boolean {
   return isSuperAdmin || role === "ADMIN";
 }
