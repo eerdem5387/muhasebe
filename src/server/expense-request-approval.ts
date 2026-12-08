@@ -134,6 +134,83 @@ export async function applyExpenseRequestRejection(input: {
 }
 
 /**
+ * Kurucu / müdür onaydan önce talebin başlığını ve açıklamasını düzeltir (okul paneli).
+ *
+ * Yalnızca onay bekleyen talepte çalışır. Çift onaylı talepte diğer rol zaten onay vermişse
+ * ve içerik değişiyorsa o onay sıfırlanır: onaylayan her zaman talebin son halini onaylamış olur.
+ */
+export async function applyExpenseRequestTextEdit(input: {
+  tenantId: string;
+  requestId: string;
+  title: string;
+  notes: string;
+  /** Okul panelindeki kopyanın updatedAt değeri; arada değişen kaydın üzerine yazmayı önler. */
+  version?: string | null;
+}) {
+  const title = input.title.trim();
+  const notes = input.notes.trim();
+  if (title.length < 3) {
+    return { ok: false as const, error: "Başlık en az 3 karakter olmalı.", status: 400 };
+  }
+  if (notes.length < 2) {
+    return { ok: false as const, error: "Açıklama en az 2 karakter olmalı.", status: 400 };
+  }
+
+  const db = getTenantDb(input.tenantId);
+  const req = await db.expenseRequest.findFirst({ where: { id: input.requestId } });
+  if (!req) return { ok: false as const, error: "Talep bulunamadı.", status: 404 };
+  if (req.status !== "PENDING") {
+    return { ok: false as const, error: "Yalnızca onay bekleyen talep düzenlenebilir.", status: 409 };
+  }
+  if (input.version && new Date(input.version).getTime() !== req.updatedAt.getTime()) {
+    return {
+      ok: false as const,
+      error: "Talep bu arada değişti. Sayfayı yenileyip güncel haliyle düzenleyin.",
+      status: 409,
+    };
+  }
+
+  const changed = req.title.trim() !== title || (req.notes?.trim() || "") !== notes;
+  if (!changed) return { ok: true as const, request: req, resetApprovals: false };
+
+  const resetApprovals = req.founderApprovedAt != null || req.principalApprovedAt != null;
+  const written = await db.expenseRequest.updateMany({
+    where: { id: req.id, status: "PENDING", updatedAt: req.updatedAt },
+    data: {
+      title,
+      notes,
+      ...(resetApprovals
+        ? {
+            founderApprovedAt: null,
+            founderApprovedBy: null,
+            founderApprovedByName: null,
+            principalApprovedAt: null,
+            principalApprovedBy: null,
+            principalApprovedByName: null,
+          }
+        : {}),
+    },
+  });
+  if (written.count !== 1) {
+    return {
+      ok: false as const,
+      error: "Talep bu arada değişti. Sayfayı yenileyip güncel haliyle düzenleyin.",
+      status: 409,
+    };
+  }
+
+  const updated = await db.expenseRequest.findFirst({ where: { id: req.id } });
+  if (updated) {
+    await pushFinanceEventToOkul(
+      "expense_request.upserted",
+      input.tenantId,
+      serializeExpenseRequest(updated),
+    );
+  }
+  return { ok: true as const, request: updated, resetApprovals };
+}
+
+/**
  * Reddi geri alır: red bilgileri silinir, mevcut onaylar korunur. Onay kuralı zaten
  * sağlanıyorsa talep onaylı olur, değilse eksik onayı bekler.
  */

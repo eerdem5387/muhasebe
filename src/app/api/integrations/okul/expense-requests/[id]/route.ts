@@ -3,6 +3,7 @@ import { authorizeIntegrationRequest } from "@/lib/integration-auth";
 import {
   applyExpenseRequestApproval,
   applyExpenseRequestRejection,
+  applyExpenseRequestTextEdit,
   exportFinanceSnapshot,
   resolveDefaultTenantId,
 } from "@/server/expense-request-approval";
@@ -20,11 +21,14 @@ export async function POST(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as {
     tenantId?: string;
-    action?: "approve" | "reject";
+    action?: "approve" | "reject" | "edit";
     as?: "principal" | "founder";
     actorId?: string;
     actorName?: string;
     reason?: string;
+    title?: string;
+    notes?: string;
+    version?: string | null;
   };
 
   const tenantId = await resolveDefaultTenantId(body.tenantId);
@@ -34,6 +38,24 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const actorId = body.actorId?.trim() || "oys:unknown";
   const actorName = body.actorName?.trim() || null;
+  if (body.action === "edit") {
+    const result = await applyExpenseRequestTextEdit({
+      tenantId,
+      requestId: id,
+      title: String(body.title ?? ""),
+      notes: String(body.notes ?? ""),
+      version: body.version ?? null,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    return NextResponse.json({
+      ok: true,
+      request: result.request,
+      resetApprovals: result.resetApprovals,
+    });
+  }
+
   const action = body.action === "reject" ? "reject" : "approve";
 
   if (action === "reject") {
