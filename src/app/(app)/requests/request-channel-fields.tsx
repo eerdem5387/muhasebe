@@ -23,14 +23,24 @@ export function RequestChannelFields({
   const [channel, setChannel] = useState(initialChannel);
   const needsBank = channel === "BANK" || channel === "CHECK";
   const needsCard = channel === "CREDIT_CARD";
-  const settingsOptions = needsCard ? expenseCards : needsBank ? BANK_OPTIONS : [];
+  // Banka/çek kanalında gelir kalemlerinin altında harcama kredi kartları da listelenir.
+  const groups: { label: string | null; options: NamedOption[] }[] = needsCard
+    ? [{ label: null, options: expenseCards }]
+    : needsBank
+      ? [
+          { label: "Banka hesapları", options: BANK_OPTIONS },
+          ...(expenseCards.length ? [{ label: "Kredi kartları", options: expenseCards }] : []),
+        ]
+      : [];
+  const settingsOptions = groups.flatMap((g) => g.options);
   // Kayıtlı hesap/kart, kanal türü aynı kaldıkça seçili gelir (pasife alınmış olsa bile).
   const sameKind = needsCard === (initialChannel === "CREDIT_CARD");
   const currentName = sameKind && defaultBankName ? defaultBankName : "";
-  const options =
+  const extra =
     currentName && !settingsOptions.some((o) => o.name === currentName)
-      ? [{ id: `current:${currentName}`, name: currentName }, ...settingsOptions]
-      : settingsOptions;
+      ? { id: `current:${currentName}`, name: currentName }
+      : null;
+  const hasOptions = settingsOptions.length > 0 || extra !== null;
   const label = needsCard
     ? "Kredi kartı"
     : channel === "CHECK"
@@ -72,13 +82,26 @@ export function RequestChannelFields({
             <option value="" disabled>
               Seçin…
             </option>
-            {options.map((o) => (
-              <option key={o.id} value={o.name}>
-                {o.name}
-              </option>
-            ))}
+            {extra ? <option value={extra.name}>{extra.name}</option> : null}
+            {groups.map((g) =>
+              g.label ? (
+                <optgroup key={g.label} label={g.label}>
+                  {g.options.map((o) => (
+                    <option key={o.id} value={o.name}>
+                      {o.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
+                g.options.map((o) => (
+                  <option key={o.id} value={o.name}>
+                    {o.name}
+                  </option>
+                ))
+              ),
+            )}
           </select>
-          {options.length === 0 ? (
+          {!hasOptions ? (
             <p className="text-xs text-amber-700">{emptyHint}</p>
           ) : null}
         </div>
