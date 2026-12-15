@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { toMoneyCanonical } from "@/lib/money";
-import { findIncomeItem, openChannelsFor } from "@/lib/income-items";
+import { findIncomeItem, openChannelsFor, requestChannelForItem } from "@/lib/income-items";
 
 const opt = z
   .union([z.string(), z.null(), z.undefined()])
@@ -201,10 +201,8 @@ export const expenseRequestSchema = z
     expenseItem: z
       .string()
       .trim()
-      .refine((v) => findIncomeItem(v) != null, "Harcama kalemi seçin."),
+      .refine((v) => findIncomeItem(v) != null, "Harcama kanalı seçin."),
     requesterName: z.string().trim().min(2, "Talep eden adı gerekli."),
-    channel: requestChannelSchema,
-    bankName: opt,
     notes: z.string().trim().min(2, "Açıklama gerekli."),
     /** Checkbox işaretliyse gönderilir; boşsa tutarsız talep. */
     total: z
@@ -223,21 +221,8 @@ export const expenseRequestSchema = z
       })
       .transform((v) => (v ? toMoneyCanonical(v)! : null)),
   })
-  .superRefine((data, ctx) => {
-    if (
-      (data.channel === "CREDIT_CARD" || data.channel === "BANK" || data.channel === "CHECK") &&
-      !data.bankName?.trim()
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["bankName"],
-        message:
-          data.channel === "CREDIT_CARD"
-            ? "Harcama kredi kartı seçin."
-            : "Banka hesabı seçin.",
-      });
-    }
-  });
+  // Kanal ve banka formdan alınmaz; seçilen kalemden türetilir.
+  .transform((data) => ({ ...data, ...requestChannelForItem(data.expenseItem) }));
 
 export const expenseRequestUpdateSchema = expenseRequestSchema
   .and(

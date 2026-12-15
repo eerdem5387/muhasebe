@@ -70,6 +70,22 @@ export function openChannelsFor(item: IncomeItem) {
 
 export const REPORTED_OTHER_ITEMS = INCOME_ITEMS.filter((i) => i.reportLabel).map((i) => i.label);
 
+/**
+ * Harcama talebinde kanal ve banka seçilen kalemden gelir.
+ * Kanalı belirlemeyen hesap kalemleri bankadan (EFT/havale), bankasız olanlar nakit sayılır.
+ */
+export function requestChannelForItem(label: string): {
+  channel: "BANK" | "CREDIT_CARD" | "CASH" | "CHECK";
+  bankName: string | null;
+} {
+  const item = findIncomeItem(label);
+  if (!item) throw new Error(`Bilinmeyen kalem: ${label}`);
+  return {
+    channel: item.channel ?? (item.bankName ? "BANK" : "CASH"),
+    bankName: item.bankName,
+  };
+}
+
 export function findIncomeItem(label: string | null | undefined): IncomeItem | null {
   return INCOME_ITEMS.find((i) => i.label === label) ?? null;
 }

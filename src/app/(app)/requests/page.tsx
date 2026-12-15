@@ -20,7 +20,6 @@ import { EditRequestButton } from "./edit-request-form";
 import { DeleteRequestButton, RestoreRequestButton } from "./delete-button";
 import { MoneyInput } from "@/components/money-input";
 import { RequestAmountFields } from "./request-amount-fields";
-import { RequestChannelFields } from "./request-channel-fields";
 import { RequestItemField } from "./request-item-field";
 
 const color = {
@@ -56,22 +55,10 @@ export default async function RequestsPage({
       }
     : undefined;
 
-  const [requests, bankAccounts, expenseCards] = await Promise.all([
-    ctx.db.expenseRequest.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    }),
-    ctx.db.bankAccountSetting.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
-    ctx.db.expenseCardSetting.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
-  ]);
+  const requests = await ctx.db.expenseRequest.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+  });
 
   return (
     <div>
@@ -103,10 +90,6 @@ export default async function RequestsPage({
                     required
                   />
                 </div>
-                <RequestChannelFields
-                  bankAccounts={bankAccounts}
-                  expenseCards={expenseCards}
-                />
                 <RequestAmountFields />
                 <div>
                   <label className="label" htmlFor="notes">Açıklama</label>
@@ -159,8 +142,10 @@ export default async function RequestsPage({
                   {r.expenseItem ? (
                     <span className="font-medium text-ink-700">{r.expenseItem} · </span>
                   ) : null}
-                  {fmtDate(r.createdAt)} · {r.requesterName} · {CHANNEL_TR[r.channel] ?? r.channel}
-                  {r.bankName ? ` · ${r.bankName}` : ""}
+                  {fmtDate(r.createdAt)} · {r.requesterName}
+                  {r.expenseItem
+                    ? ""
+                    : ` · ${CHANNEL_TR[r.channel] ?? r.channel}${r.bankName ? ` · ${r.bankName}` : ""}`}
                   {r.notes ? ` · ${r.notes}` : ""}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -206,13 +191,9 @@ export default async function RequestsPage({
                       title: r.title,
                       expenseItem: r.expenseItem,
                       requesterName: r.requesterName,
-                      channel: r.channel,
-                      bankName: r.bankName,
                       notes: r.notes,
                       total: r.total != null ? r.total.toFixed(2) : null,
                     }}
-                    bankAccounts={bankAccounts}
-                    expenseCards={expenseCards}
                   />
                 ) : null}
                 {canWrite && (isAdmin || !hasAnyApproval(r)) ? (

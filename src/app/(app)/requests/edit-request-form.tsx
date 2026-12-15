@@ -6,7 +6,6 @@ import { emptyState } from "@/app/actions/types";
 import { FormModal, useModalClose } from "@/components/form-modal";
 import { FormError } from "@/components/ui";
 import { RequestAmountFields } from "./request-amount-fields";
-import { RequestChannelFields, type NamedOption } from "./request-channel-fields";
 import { RequestItemField } from "./request-item-field";
 
 export type EditableRequest = {
@@ -17,16 +16,12 @@ export type EditableRequest = {
   title: string;
   expenseItem: string | null;
   requesterName: string;
-  channel: string;
-  bankName: string | null;
   notes: string | null;
   total: string | null;
 };
 
 type Props = {
   request: EditableRequest;
-  bankAccounts: NamedOption[];
-  expenseCards: NamedOption[];
 };
 
 export function EditRequestButton(props: Props) {
@@ -41,7 +36,7 @@ export function EditRequestButton(props: Props) {
   );
 }
 
-function EditRequestForm({ request, bankAccounts, expenseCards }: Props) {
+function EditRequestForm({ request }: Props) {
   // Form açıkken liste yenilense de kullanıcının gördüğü sürüm korunur.
   const [initial] = useState(request);
   const [state, formAction, pending] = useActionState(updateExpenseRequestAction, emptyState);
@@ -95,12 +90,6 @@ function EditRequestForm({ request, bankAccounts, expenseCards }: Props) {
           minLength={2}
         />
       </div>
-      <RequestChannelFields
-        bankAccounts={bankAccounts}
-        expenseCards={expenseCards}
-        defaultChannel={initial.channel}
-        defaultBankName={initial.bankName}
-      />
       <RequestAmountFields
         defaultTotal={initial.total}
         alwaysKnown={initial.status === "COMPLETED"}
