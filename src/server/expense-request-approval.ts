@@ -150,7 +150,7 @@ export async function applyExpenseRequestTextEdit(input: {
   const title = input.title.trim();
   const notes = input.notes.trim();
   if (title.length < 3) {
-    return { ok: false as const, error: "Talep konusu en az 3 karakter olmalı.", status: 400 };
+    return { ok: false as const, error: "Harcama kalemi en az 3 karakter olmalı.", status: 400 };
   }
   if (notes.length < 2) {
     return { ok: false as const, error: "Açıklama en az 2 karakter olmalı.", status: 400 };

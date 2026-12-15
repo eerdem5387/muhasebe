@@ -20,7 +20,7 @@ import { EditRequestButton } from "./edit-request-form";
 import { DeleteRequestButton, RestoreRequestButton } from "./delete-button";
 import { MoneyInput } from "@/components/money-input";
 import { RequestAmountFields } from "./request-amount-fields";
-import { RequestItemField } from "./request-item-field";
+import { RequestChannelFields } from "./request-channel-fields";
 
 const color = {
   PENDING: "amber",
@@ -55,10 +55,17 @@ export default async function RequestsPage({
       }
     : undefined;
 
-  const requests = await ctx.db.expenseRequest.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-  });
+  const [requests, expenseCards] = await Promise.all([
+    ctx.db.expenseRequest.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+    }),
+    ctx.db.expenseCardSetting.findMany({
+      where: { active: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+  ]);
 
   return (
     <div>
@@ -69,9 +76,8 @@ export default async function RequestsPage({
           canWrite ? (
             <FormModal buttonLabel="Talep oluştur" title="Yeni talep">
               <CreateRequestForm>
-                <RequestItemField id="expenseItem" />
                 <div>
-                  <label className="label" htmlFor="title">Talep konusu</label>
+                  <label className="label" htmlFor="title">Harcama kalemi</label>
                   <input
                     id="title"
                     name="title"
@@ -90,6 +96,9 @@ export default async function RequestsPage({
                     required
                   />
                 </div>
+                <RequestChannelFields
+                  expenseCards={expenseCards}
+                />
                 <RequestAmountFields />
                 <div>
                   <label className="label" htmlFor="notes">Açıklama</label>
@@ -139,13 +148,8 @@ export default async function RequestsPage({
                   })()}
                 </div>
                 <p className="mt-0.5 text-xs text-ink-500">
-                  {r.expenseItem ? (
-                    <span className="font-medium text-ink-700">{r.expenseItem} · </span>
-                  ) : null}
-                  {fmtDate(r.createdAt)} · {r.requesterName}
-                  {r.expenseItem
-                    ? ""
-                    : ` · ${CHANNEL_TR[r.channel] ?? r.channel}${r.bankName ? ` · ${r.bankName}` : ""}`}
+                  {fmtDate(r.createdAt)} · {r.requesterName} · {CHANNEL_TR[r.channel] ?? r.channel}
+                  {r.bankName ? ` · ${r.bankName}` : ""}
                   {r.notes ? ` · ${r.notes}` : ""}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -189,11 +193,13 @@ export default async function RequestsPage({
                       status: r.status,
                       hasApproval: r.founderApprovedAt != null || r.principalApprovedAt != null,
                       title: r.title,
-                      expenseItem: r.expenseItem,
                       requesterName: r.requesterName,
+                      channel: r.channel,
+                      bankName: r.bankName,
                       notes: r.notes,
                       total: r.total != null ? r.total.toFixed(2) : null,
                     }}
+                    expenseCards={expenseCards}
                   />
                 ) : null}
                 {canWrite && (isAdmin || !hasAnyApproval(r)) ? (

@@ -6,18 +6,22 @@ import { emptyState } from "@/app/actions/types";
 import { useModalClose } from "@/components/form-modal";
 import { FormError } from "@/components/ui";
 import { requiresDualApproval } from "@/lib/expense-approval-rule";
-import { fmtMoney } from "@/lib/format";
+import { CHANNEL_TR, fmtMoney } from "@/lib/format";
 
 type Summary = { data: FormData; rows: Array<[string, string]>; dual: boolean };
 
 function summarize(data: FormData): Summary {
   const text = (key: string) => String(data.get(key) ?? "").trim();
   const total = text("total");
+  const channel = text("channel");
   const rows: Array<[string, string]> = [
-    ["Harcama kanalı", text("expenseItem")],
-    ["Talep konusu", text("title")],
+    ["Harcama kalemi", text("title")],
     ["Talep eden", text("requesterName")],
+    ["Harcama kanalı", CHANNEL_TR[channel] ?? channel],
   ];
+  if (text("bankName")) {
+    rows.push([channel === "CREDIT_CARD" ? "Kredi kartı" : "Banka hesabı", text("bankName")]);
+  }
   rows.push(["Tutar", total ? fmtMoney(total) : "Belirtilmedi (muhasebe sonra girecek)"]);
   rows.push(["Açıklama", text("notes")]);
   return { data, rows, dual: requiresDualApproval(total || null) };

@@ -6,7 +6,7 @@ import { emptyState } from "@/app/actions/types";
 import { FormModal, useModalClose } from "@/components/form-modal";
 import { FormError } from "@/components/ui";
 import { RequestAmountFields } from "./request-amount-fields";
-import { RequestItemField } from "./request-item-field";
+import { RequestChannelFields, type NamedOption } from "./request-channel-fields";
 
 export type EditableRequest = {
   id: string;
@@ -14,14 +14,16 @@ export type EditableRequest = {
   status: "PENDING" | "APPROVED" | "COMPLETED" | "REJECTED";
   hasApproval: boolean;
   title: string;
-  expenseItem: string | null;
   requesterName: string;
+  channel: string;
+  bankName: string | null;
   notes: string | null;
   total: string | null;
 };
 
 type Props = {
   request: EditableRequest;
+  expenseCards: NamedOption[];
 };
 
 export function EditRequestButton(props: Props) {
@@ -36,7 +38,7 @@ export function EditRequestButton(props: Props) {
   );
 }
 
-function EditRequestForm({ request }: Props) {
+function EditRequestForm({ request, expenseCards }: Props) {
   // Form açıkken liste yenilense de kullanıcının gördüğü sürüm korunur.
   const [initial] = useState(request);
   const [state, formAction, pending] = useActionState(updateExpenseRequestAction, emptyState);
@@ -67,9 +69,8 @@ function EditRequestForm({ request }: Props) {
       ) : null}
       <input type="hidden" name="id" value={initial.id} />
       <input type="hidden" name="version" value={initial.version} />
-      <RequestItemField id={fid("expenseItem")} defaultValue={initial.expenseItem} />
       <div>
-        <label className="label" htmlFor={fid("title")}>Talep konusu</label>
+        <label className="label" htmlFor={fid("title")}>Harcama kalemi</label>
         <input
           id={fid("title")}
           name="title"
@@ -90,6 +91,11 @@ function EditRequestForm({ request }: Props) {
           minLength={2}
         />
       </div>
+      <RequestChannelFields
+        expenseCards={expenseCards}
+        defaultChannel={initial.channel}
+        defaultBankName={initial.bankName}
+      />
       <RequestAmountFields
         defaultTotal={initial.total}
         alwaysKnown={initial.status === "COMPLETED"}

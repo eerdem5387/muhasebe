@@ -108,11 +108,10 @@ export async function createExpenseRequestAction(
       data: {
         tenantId: ctx.tenantId,
         title: parsed.data.title,
-        expenseItem: parsed.data.expenseItem,
         total: parsed.data.total ? new Prisma.Decimal(parsed.data.total) : null,
         requesterName: parsed.data.requesterName,
         channel: parsed.data.channel,
-        bankName: parsed.data.bankName,
+        bankName: parsed.data.bankName?.trim() || null,
         notes: parsed.data.notes || null,
         createdById: ctx.userId,
       },
@@ -138,6 +137,7 @@ export async function updateExpenseRequestAction(
   const parsed = expenseRequestUpdateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Geçersiz veri." };
   const data = parsed.data;
+  const usesBank = data.channel !== "CASH" && data.channel !== "PROMISSORY";
 
   let resetApprovals = false;
   try {
@@ -147,10 +147,9 @@ export async function updateExpenseRequestAction(
       requestId: data.id,
       version: data.version,
       title: data.title,
-      expenseItem: data.expenseItem,
       requesterName: data.requesterName,
       channel: data.channel,
-      bankName: data.bankName,
+      bankName: usesBank ? data.bankName.trim() || null : null,
       notes: data.notes,
       total: data.total,
     });
