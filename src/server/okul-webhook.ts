@@ -138,6 +138,8 @@ export function serializeCashbookEntry(row: {
   bankName: string | null;
   checkInstallments: number | null;
   incomeCategory: string | null;
+  /** Gelir formunda seçilen sabit kalem (ör. "Akbank - Pos Geliri") */
+  incomeItem?: string | null;
   payerFirstName: string | null;
   payerLastName: string | null;
   payerIdentityNo: string | null;
@@ -158,6 +160,7 @@ export function serializeCashbookEntry(row: {
     bankName: row.bankName,
     checkInstallments: row.checkInstallments,
     incomeCategory: row.incomeCategory,
+    incomeItem: row.incomeItem ?? null,
     payerFirstName: row.payerFirstName,
     payerLastName: row.payerLastName,
     payerIdentityNo: row.payerIdentityNo,
