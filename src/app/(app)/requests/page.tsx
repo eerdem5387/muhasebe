@@ -21,6 +21,7 @@ import { DeleteRequestButton, RestoreRequestButton } from "./delete-button";
 import { MoneyInput } from "@/components/money-input";
 import { RequestAmountFields } from "./request-amount-fields";
 import { RequestChannelFields } from "./request-channel-fields";
+import { RequestItemField } from "./request-item-field";
 
 const color = {
   PENDING: "amber",
@@ -81,8 +82,9 @@ export default async function RequestsPage({
           canWrite ? (
             <FormModal buttonLabel="Talep oluştur" title="Yeni talep">
               <CreateRequestForm>
+                <RequestItemField id="expenseItem" />
                 <div>
-                  <label className="label" htmlFor="title">Harcama kalemi</label>
+                  <label className="label" htmlFor="title">Talep konusu</label>
                   <input
                     id="title"
                     name="title"
@@ -154,6 +156,9 @@ export default async function RequestsPage({
                   })()}
                 </div>
                 <p className="mt-0.5 text-xs text-ink-500">
+                  {r.expenseItem ? (
+                    <span className="font-medium text-ink-700">{r.expenseItem} · </span>
+                  ) : null}
                   {fmtDate(r.createdAt)} · {r.requesterName} · {CHANNEL_TR[r.channel] ?? r.channel}
                   {r.bankName ? ` · ${r.bankName}` : ""}
                   {r.notes ? ` · ${r.notes}` : ""}
@@ -199,6 +204,7 @@ export default async function RequestsPage({
                       status: r.status,
                       hasApproval: r.founderApprovedAt != null || r.principalApprovedAt != null,
                       title: r.title,
+                      expenseItem: r.expenseItem,
                       requesterName: r.requesterName,
                       channel: r.channel,
                       bankName: r.bankName,

@@ -197,7 +197,11 @@ export const expenseSchema = z.object({
 
 export const expenseRequestSchema = z
   .object({
-    title: z.string().trim().min(3, "Harcama kalemi gerekli."),
+    title: z.string().trim().min(3, "Talep konusu gerekli."),
+    expenseItem: z
+      .string()
+      .trim()
+      .refine((v) => findIncomeItem(v) != null, "Harcama kalemi seçin."),
     requesterName: z.string().trim().min(2, "Talep eden adı gerekli."),
     channel: requestChannelSchema,
     bankName: opt,

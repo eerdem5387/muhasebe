@@ -30,6 +30,7 @@ export async function editExpenseRequest(input: {
   /** Form açıldığındaki updatedAt; arada değişen kaydın üzerine yazmayı önler. */
   version: string;
   title: string;
+  expenseItem: string;
   requesterName: string;
   channel: "BANK" | "CHECK" | "CREDIT_CARD" | "CASH" | "PROMISSORY";
   bankName: string | null;
@@ -56,6 +57,7 @@ export async function editExpenseRequest(input: {
     const contentChanged =
       amountChanged ||
       req.title.trim() !== input.title ||
+      (req.expenseItem ?? "") !== input.expenseItem ||
       req.requesterName.trim() !== input.requesterName ||
       oldChannel !== input.channel ||
       oldBank !== input.bankName ||
@@ -69,6 +71,7 @@ export async function editExpenseRequest(input: {
       where: { id: req.id, status: req.status, updatedAt: req.updatedAt },
       data: {
         title: input.title,
+        expenseItem: input.expenseItem,
         requesterName: input.requesterName,
         channel: input.channel,
         bankName: input.bankName,

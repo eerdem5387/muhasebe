@@ -7,6 +7,7 @@ import { FormModal, useModalClose } from "@/components/form-modal";
 import { FormError } from "@/components/ui";
 import { RequestAmountFields } from "./request-amount-fields";
 import { RequestChannelFields, type NamedOption } from "./request-channel-fields";
+import { RequestItemField } from "./request-item-field";
 
 export type EditableRequest = {
   id: string;
@@ -14,6 +15,7 @@ export type EditableRequest = {
   status: "PENDING" | "APPROVED" | "COMPLETED" | "REJECTED";
   hasApproval: boolean;
   title: string;
+  expenseItem: string | null;
   requesterName: string;
   channel: string;
   bankName: string | null;
@@ -70,8 +72,9 @@ function EditRequestForm({ request, bankAccounts, expenseCards }: Props) {
       ) : null}
       <input type="hidden" name="id" value={initial.id} />
       <input type="hidden" name="version" value={initial.version} />
+      <RequestItemField id={fid("expenseItem")} defaultValue={initial.expenseItem} />
       <div>
-        <label className="label" htmlFor={fid("title")}>Harcama kalemi</label>
+        <label className="label" htmlFor={fid("title")}>Talep konusu</label>
         <input
           id={fid("title")}
           name="title"

@@ -108,6 +108,7 @@ export async function createExpenseRequestAction(
       data: {
         tenantId: ctx.tenantId,
         title: parsed.data.title,
+        expenseItem: parsed.data.expenseItem,
         total: parsed.data.total ? new Prisma.Decimal(parsed.data.total) : null,
         requesterName: parsed.data.requesterName,
         channel: parsed.data.channel,
@@ -147,6 +148,7 @@ export async function updateExpenseRequestAction(
       requestId: data.id,
       version: data.version,
       title: data.title,
+      expenseItem: data.expenseItem,
       requesterName: data.requesterName,
       channel: data.channel,
       bankName: usesBank ? data.bankName.trim() || null : null,

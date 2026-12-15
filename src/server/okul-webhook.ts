@@ -75,6 +75,7 @@ export function serializeExpenseRequest(row: {
   id: string;
   tenantId: string;
   title: string;
+  expenseItem?: string | null;
   total: { toString(): string } | number | null;
   requesterName: string;
   channel: string;
@@ -100,6 +101,7 @@ export function serializeExpenseRequest(row: {
   return {
     id: row.id,
     title: row.title,
+    expenseItem: row.expenseItem ?? null,
     total: row.total == null ? null : String(row.total),
     quantity: null,
     unitPrice: null,

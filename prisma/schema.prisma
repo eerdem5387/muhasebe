@@ -364,8 +364,10 @@ model LedgerCategory {
 model ExpenseRequest {
   id                  String         @id @default(cuid())
   tenantId            String
-  /// Harcama kalemi
+  /// Talep konusu (serbest metin)
   title               String
+  /// Sabit listeden seçilen harcama kalemi (gelir kalemleriyle aynı liste; eski taleplerde boş)
+  expenseItem         String?
   /// Kurucu onayından sonra muhasebeci girer; oluştururken boş olabilir.
   total               Decimal?       @db.Decimal(18, 2)
   requesterName       String

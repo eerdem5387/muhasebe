@@ -15,7 +15,8 @@ function summarize(data: FormData): Summary {
   const total = text("total");
   const channel = text("channel");
   const rows: Array<[string, string]> = [
-    ["Harcama kalemi", text("title")],
+    ["Harcama kalemi", text("expenseItem")],
+    ["Talep konusu", text("title")],
     ["Talep eden", text("requesterName")],
     ["Harcama kanalı", CHANNEL_TR[channel] ?? channel],
   ];
